@@ -97,6 +97,32 @@ function updateRoomStatus(room) {
             .some(participant => participant.connected);
 
     room.status = hasConnectedParticipant ? "active" : "waiting";
+
+    if (hasConnectedParticipant) {
+        room.idleSince = null;
+    } else {
+        room.idleSince ??= Date.now();
+    }
+}
+
+/**
+ * Deletes rooms nobody has been connected to for `idleMs`.
+ *
+ * Closing a tab only marks a participant as disconnected so that they can
+ * reconnect, which means a room is otherwise freed only if everyone leaves
+ * explicitly.
+ */
+export function reapIdleRooms({ now = Date.now(), idleMs }) {
+    const reaped = [];
+
+    for (const [roomCode, room] of rooms) {
+        if (room.idleSince !== null && now - room.idleSince >= idleMs) {
+            rooms.delete(roomCode);
+            reaped.push(roomCode);
+        }
+    }
+
+    return reaped;
 }
 
 function createParticipant(data, isAdmin = false) {
@@ -144,6 +170,7 @@ export function createRoom(data) {
         createdAt: new Date().toISOString(),
         adminParticipantId: participant.id,
         participants: new Map(),
+        idleSince: Date.now(),
     };
 
     room.participants.set(participant.id, participant);
