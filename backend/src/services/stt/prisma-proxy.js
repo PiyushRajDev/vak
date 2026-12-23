@@ -134,7 +134,7 @@ export function attachPrismaProxy(server) {
                         language;
 
                     console.log(
-                        `[VOICE] ${sourceLanguage} -> ${targetLanguage}: ${transcriptEvent.text}`
+                        `[VOICE] ${sourceLanguage} -> ${targetLanguage} (${transcriptEvent.text.length} chars)`
                     );
 
                     const result = await processVoiceTurn({

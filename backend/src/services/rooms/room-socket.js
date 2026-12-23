@@ -318,7 +318,7 @@ export function attachRoomSocket(server) {
                     }
 
                     console.log(
-                        `[ROOM STT] Speaker ${participantId} utterance ${utteranceKey}: "${text}"`
+                        `[ROOM STT] Final transcript for ${participantId} (${utteranceKey}, ${text.length} chars)`
                     );
 
                     const speaker = publicSpeaker(
