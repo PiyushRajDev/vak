@@ -14,9 +14,10 @@ import roomRoutes from "./routes/rooms.js";
 export function createApp({ roomLimit = 20 } = {}) {
     const app = express();
 
-    // The host terminates TLS one hop in front of us. Without this every
-    // client would share the proxy's address, and one rate limit.
-    app.set("trust proxy", 1);
+    // Number of proxies in front of the server. If it is too low, every client
+    // appears to come from the proxy and they all share one rate limit. If it
+    // is too high, clients can fake their address and avoid the limit.
+    app.set("trust proxy", Number(process.env.TRUST_PROXY_HOPS ?? 1));
 
     app.use((req, _res, next) => {
         console.log(`[REQUEST] ${req.method} ${req.path}`);
