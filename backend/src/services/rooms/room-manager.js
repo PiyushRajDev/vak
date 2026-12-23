@@ -139,7 +139,7 @@ function createParticipant(data, isAdmin = false) {
         connected: false,
         isAdmin,
 
-        // The WebSocket reference will be attached in M8.
+        // Set while the participant is connected.
         socket: null,
         sttSocket: null,
 
@@ -309,7 +309,7 @@ export function leaveParticipant({
     };
 }
 
-// Used by M8 when a participant connects or disconnects.
+// Called by the room socket when a participant connects or disconnects.
 export function setParticipantConnection(
     roomCode,
     participantId,
