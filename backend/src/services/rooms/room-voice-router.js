@@ -4,7 +4,6 @@ import WebSocket from "ws";
 
 import {
     getRoomRecord,
-    getRoomParticipantRecords,
     getParticipantRecord,
 } from "./room-manager.js";
 
@@ -38,12 +37,22 @@ function getLiveRecipient(roomCode, participantId) {
     return participant;
 }
 
+// About 10 seconds of 48 kHz 16-bit mono audio.
+export const MAX_LISTENER_BUFFERED_BYTES = 1024 * 1024;
+
 // Binary envelope:
 // [4-byte big-endian JSON header length][JSON metadata][PCM audio]
-function sendAudioChunk(participant, metadata, audio) {
+export function sendAudioChunk(participant, metadata, audio) {
     const socket = participant?.socket;
 
     if (!socket || socket.readyState !== WebSocket.OPEN) {
+        return false;
+    }
+
+    // ws queues without limit when a peer reads too slowly. By this point the
+    // listener is far behind the conversation, so dropping audio is better
+    // than letting one bad connection use up the server's memory.
+    if (socket.bufferedAmount > MAX_LISTENER_BUFFERED_BYTES) {
         return false;
     }
 
@@ -62,12 +71,52 @@ function sendAudioChunk(participant, metadata, audio) {
     return true;
 }
 
+/**
+ * Sends one turn's audio. The player plays chunks strictly in order, so once a
+ * listener misses a chunk, by lagging or disconnecting, the rest of the turn
+ * could never play and would sit in their browser's memory. They pick up again
+ * on the next turn.
+ */
+export function createTurnSender() {
+    const behind = new Set();
+
+    return (participantId, participant, metadata, audio) => {
+        if (behind.has(participantId)) return;
+
+        if (!sendAudioChunk(participant, metadata, audio)) {
+            behind.add(participantId);
+        }
+    };
+}
+
 function getSpeakerInfo(participant) {
     return {
         id: participant.id,
         displayName: participant.displayName,
         spokenLanguage: participant.spokenLanguage,
     };
+}
+
+/**
+ * Groups listeners by target language and voice, so everyone in a group
+ * shares one translation and one synthesis.
+ */
+export function groupListeners(recipients) {
+    const groups = new Map();
+
+    for (const recipient of recipients) {
+        const language = recipient.preferredLanguage;
+        const voice = recipient.voiceId;
+        const key = JSON.stringify([language, voice]);
+
+        if (!groups.has(key)) {
+            groups.set(key, { language, voice, participantIds: [] });
+        }
+
+        groups.get(key).participantIds.push(recipient.id);
+    }
+
+    return [...groups.values()];
 }
 
 async function processRoomTurn({
@@ -128,36 +177,17 @@ async function processRoomTurn({
         }
     }
 
-    // Group listeners by target language and voice.
-    // Different listeners in the same group reuse one synthesis.
-    const groups = new Map();
-
-    for (const recipient of recipients) {
-        const language = recipient.preferredLanguage;
-        const voice = recipient.voiceId;
-
-        const key = JSON.stringify([language, voice]);
-
-        if (!groups.has(key)) {
-            groups.set(key, {
-                language,
-                voice,
-                participantIds: [],
-            });
-        }
-
-        groups.get(key).participantIds.push(recipient.id);
-    }
+    const groups = groupListeners(recipients);
 
     const turnId = randomUUID();
     const speakerInfo = getSpeakerInfo(speaker);
 
     console.log(
         `[ROOM VOICE] ${speaker.displayName} spoke ${sourceLanguage}; ` +
-        `${groups.size} distinct listener groups`
+        `${groups.length} distinct listener groups`
     );
 
-    const tasks = [...groups.values()].map(async group => {
+    const tasks = groups.map(async group => {
         const targetLanguage = group.language;
 
         try {
@@ -191,6 +221,7 @@ async function processRoomTurn({
             });
 
             let chunkCount = 0;
+            const sendToListener = createTurnSender();
 
             const result = await processVoiceTurn({
                 text: transcript.text,
@@ -255,18 +286,12 @@ async function processRoomTurn({
                     }
 
                     for (const recipientId of group.participantIds) {
-                        const recipient = getLiveRecipient(
-                            roomCode,
-                            recipientId
+                        sendToListener(
+                            recipientId,
+                            getLiveRecipient(roomCode, recipientId),
+                            metadata,
+                            audio
                         );
-
-                        if (recipient) {
-                            sendAudioChunk(
-                                recipient,
-                                metadata,
-                                audio
-                            );
-                        }
                     }
                 },
             });

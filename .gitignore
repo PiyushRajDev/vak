@@ -3,5 +3,8 @@ node_modules/
 *.env
 !.env.example
 backend/outputs/
-*.pem, *.key, *.crt, *.cert
-/certs/*
+*.pem
+*.key
+*.crt
+*.cert
+certs/
