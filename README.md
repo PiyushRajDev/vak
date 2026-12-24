@@ -49,22 +49,21 @@ One utterance is translated once per distinct listener language, then spoken to 
 
 You need Node 22, a [Gnani](https://gnani.ai) key for speech and a [Sarvam](https://www.sarvam.ai) key for translation.
 
+Start the backend:
+
 ```bash
 cd backend && cp .env.example .env   # add your keys
 npm install && npm run dev           # http://localhost:8000
+```
 
+Then, in a second terminal from the repository root, start the frontend:
+
+```bash
 cd frontend && npm install
 npm run dev                          # http://localhost:5173
 ```
 
-Browsers only allow microphone access on `localhost` or over HTTPS. To join from a phone on the same network, create a certificate with [mkcert](https://github.com/FiloSottile/mkcert):
-
-```bash
-cd frontend && mkdir -p certs
-mkcert -key-file certs/key.pem -cert-file certs/cert.pem localhost <your-LAN-IP>
-```
-
-`certs/` is ignored by git. Keep it that way, because the key is private.
+Two browser tabs are enough to try a conversation. Use the live demo to join from a phone, because browsers only allow the microphone on `localhost` or over HTTPS.
 
 ## Tests
 
