@@ -45,7 +45,7 @@ test("clients behind the proxy are limited separately", async () => {
 });
 
 test("wrong room codes are limited on lookups, but looking up your own room is not", async () => {
-    const { roomCode } = await (await fetch(`${running.http}/api/rooms`, {
+    const { room: { roomCode } } = await (await fetch(`${running.http}/api/rooms`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.9" },
         body: JSON.stringify(participant()),
