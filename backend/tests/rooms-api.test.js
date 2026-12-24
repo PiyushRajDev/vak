@@ -43,3 +43,17 @@ test("clients behind the proxy are limited separately", async () => {
     assert.equal((await join("203.0.113.1")).status, 429);
     assert.equal((await join("203.0.113.2")).status, 404);
 });
+
+test("wrong room codes are limited on lookups, but looking up your own room is not", async () => {
+    const { roomCode } = await (await fetch(`${running.http}/api/rooms`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.9" },
+        body: JSON.stringify(participant()),
+    })).json();
+    const lookup = code => fetch(`${running.http}/api/rooms/${code}`, {
+        headers: { "x-forwarded-for": "203.0.113.9" },
+    });
+    for (let i = 0; i < 12; i++) assert.equal((await lookup(roomCode)).status, 200);
+    for (let i = 0; i < 5; i++) assert.equal((await lookup("ZZZZZZ")).status, 404);
+    assert.equal((await lookup("ZZZZZZ")).status, 429);
+});

@@ -33,14 +33,23 @@ export function createApp({ roomLimit = 20 } = {}) {
 
     app.use(express.json({ limit: "10kb" }));
 
-    app.use("/api/rooms", rateLimit({
+    const limitRooms = options => rateLimit({
         windowMs: 60_000,
         limit: roomLimit,
         standardHeaders: "draft-8",
         legacyHeaders: false,
-        skip: req => req.method !== "POST",
         message: { error: "Too many attempts. Try again in a minute." },
-    }), roomRoutes);
+        ...options,
+    });
+
+    app.use(
+        "/api/rooms",
+        limitRooms({ skip: req => req.method !== "POST" }),
+        // Lookups show who is in a room, so wrong codes are limited too. Clients
+        // look up their own room often, so successful lookups do not count.
+        limitRooms({ skip: req => req.method !== "GET", skipSuccessfulRequests: true }),
+        roomRoutes
+    );
 
     app.get("/", (_req, res) => {
         res.json({
