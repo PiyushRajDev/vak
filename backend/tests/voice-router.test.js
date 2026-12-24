@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+    createTurnSender,
     groupListeners,
     MAX_LISTENER_BUFFERED_BYTES,
     sendAudioChunk,
@@ -40,4 +41,29 @@ test("a listener that cannot keep up is skipped instead of buffered without limi
     const slow = { socket: socket(MAX_LISTENER_BUFFERED_BYTES + 1) };
     assert.equal(sendAudioChunk(slow, {}, Buffer.from([1, 2])), false);
     assert.equal(slow.socket.sent.length, 0);
+});
+
+test("a listener that misses a chunk gets no later chunks of that turn", () => {
+    const listener = { socket: socket() };
+    const other = { socket: socket() };
+    const indexes = target => target.socket.sent.map(packet =>
+        JSON.parse(packet.subarray(4, 4 + packet.readUInt32BE(0))).chunkIndex);
+    const sendTurn = (lagsAt) => {
+        const send = createTurnSender();
+        for (const chunkIndex of [1, 2, 3, 4]) {
+            listener.socket.bufferedAmount = chunkIndex === lagsAt ? MAX_LISTENER_BUFFERED_BYTES + 1 : 0;
+            send("a", listener, { chunkIndex }, Buffer.from([1, 2]));
+            send("b", other, { chunkIndex }, Buffer.from([1, 2]));
+        }
+    };
+
+    // The player only plays chunks in order, so 3 and 4 would never be heard.
+    sendTurn(2);
+    assert.deepEqual(indexes(listener), [1]);
+    assert.deepEqual(indexes(other), [1, 2, 3, 4]);
+
+    // The next turn starts clean.
+    listener.socket.sent = [];
+    sendTurn(null);
+    assert.deepEqual(indexes(listener), [1, 2, 3, 4]);
 });

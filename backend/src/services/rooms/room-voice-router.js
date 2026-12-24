@@ -71,6 +71,24 @@ export function sendAudioChunk(participant, metadata, audio) {
     return true;
 }
 
+/**
+ * Sends one turn's audio. The player plays chunks strictly in order, so once a
+ * listener misses a chunk, by lagging or disconnecting, the rest of the turn
+ * could never play and would sit in their browser's memory. They pick up again
+ * on the next turn.
+ */
+export function createTurnSender() {
+    const behind = new Set();
+
+    return (participantId, participant, metadata, audio) => {
+        if (behind.has(participantId)) return;
+
+        if (!sendAudioChunk(participant, metadata, audio)) {
+            behind.add(participantId);
+        }
+    };
+}
+
 function getSpeakerInfo(participant) {
     return {
         id: participant.id,
@@ -203,6 +221,7 @@ async function processRoomTurn({
             });
 
             let chunkCount = 0;
+            const sendToListener = createTurnSender();
 
             const result = await processVoiceTurn({
                 text: transcript.text,
@@ -267,18 +286,12 @@ async function processRoomTurn({
                     }
 
                     for (const recipientId of group.participantIds) {
-                        const recipient = getLiveRecipient(
-                            roomCode,
-                            recipientId
+                        sendToListener(
+                            recipientId,
+                            getLiveRecipient(roomCode, recipientId),
+                            metadata,
+                            audio
                         );
-
-                        if (recipient) {
-                            sendAudioChunk(
-                                recipient,
-                                metadata,
-                                audio
-                            );
-                        }
                     }
                 },
             });
